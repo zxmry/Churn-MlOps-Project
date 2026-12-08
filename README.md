@@ -2,7 +2,7 @@
 
 ![CI](https://github.com/zxmry/Churn-MlOps-Project/actions/workflows/ci.yml/badge.svg)
 
-**Live API: https://churn-mlops-pbf8.onrender.com** (opens the interactive docs; on the free plan the first request after idle takes 30 to 60 seconds)
+**Live API: https://churn-mlops-pbf8.onrender.com** (opens the Retention Console; developers use `/docs`. On the free plan the first request after idle takes 30 to 60 seconds)
 
 Predict which customers of a UK online retailer will **stop buying in the next 90 days**. The project goes past the model to cover experiment tracking, a model registry, CI, a containerised API, and drift monitoring on replayed "production" traffic.
 
@@ -30,14 +30,13 @@ flowchart TB
         L -->|"RETRAIN signal"| M["Challenger<br/>retrained on newer data"]
         M --> N{"Promote?<br/>PR-AUC gain + Brier guardrail"}
     end
-    E -->|commit| F
-    J -->|logs| K
-    N -.->|"new @champion, only if better"| D
-    R(["replay.py<br/>Aug to Dec 2011 as live traffic"]) --> J
+    build -->|"commit model/"| ship
+    ship -->|"every prediction logged"| watch
+    watch -.->|"new @champion, only if better"| build
     linkStyle 13 stroke:#ff4f00,stroke-width:2px
 ```
 
-A person opens and merges the pull request; everything else on the build and ship lanes is automatic. The orange dashed arrow is the retraining loop: a challenger replaces the champion only if it ranks customers better with confidence and its calibration does not get worse (section 5).
+A person opens and merges the pull request; everything else on the ship lane is automatic. In this project the live traffic is `scripts/replay.py` sending Aug to Dec 2011 through the API. The orange dashed arrow is the retraining loop: a challenger replaces the champion only if it ranks customers better with confidence and its calibration does not get worse (section 5).
 
 ## Quickstart
 
