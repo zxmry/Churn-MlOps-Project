@@ -2,24 +2,41 @@
 
 ![CI](https://github.com/zxmry/Churn-MlOps-Project/actions/workflows/ci.yml/badge.svg)
 
-**Live API: https://churn-mlops-pbf8.onrender.com** (opens the interactive docs; on the free plan the first request after idle takes 30 to 60 seconds)
+**Live API: https://churn-mlops-pbf8.onrender.com** (opens the Retention Console; developers use `/docs`. On the free plan the first request after idle takes 30 to 60 seconds)
 
 Predict which customers of a UK online retailer will **stop buying in the next 90 days**. The project goes past the model to cover experiment tracking, a model registry, CI, a containerised API, and drift monitoring on replayed "production" traffic.
 
 The data is [UCI Online Retail II](https://archive.ics.uci.edu/dataset/502/online+retail+ii): about 780k cleaned transactions from 5,878 customers, Dec 2009 to Dec 2011.
 
 ```mermaid
-flowchart LR
-    A["raw xlsx<br/>sha256 logged"] --> B["features.py<br/>point-in-time"]
-    B --> C["train.py<br/>MLflow runs"]
-    C --> D[("Registry<br/>churn-model@champion")]
-    D -->|export| E["FastAPI in Docker"]
-    F["replay.py<br/>Aug–Dec 2011"] --> E
-    E --> G[("predictions.db")]
-    G --> H["drift.py<br/>PSI + delayed labels"]
-    H -->|"RETRAIN signal"| I["retrain.py<br/>champion vs challenger"]
-    I -->|"promote only if better"| D
+flowchart TB
+    subgraph build["Build (on a laptop)"]
+        direction LR
+        A["Raw data<br/>UCI Online Retail II"] --> B["Features<br/>180-day window, no leakage"]
+        B --> C["Train<br/>17 runs in MLflow"]
+        C --> D[("Registry<br/>@champion")]
+        D --> E["Export<br/>model/ committed"]
+    end
+    subgraph ship["Ship (GitHub to Render)"]
+        direction LR
+        F["Pull request"] --> G["CI<br/>tests + container smoke test"]
+        G --> H["Merge to main"]
+        H --> I["Render build<br/>Docker image"]
+        I --> J["Live API<br/>Console, /predict, /docs"]
+    end
+    subgraph watch["Watch and improve"]
+        direction LR
+        K[("Prediction log")] --> L["Drift check<br/>PSI + delayed labels"]
+        L -->|"RETRAIN signal"| M["Challenger<br/>retrained on newer data"]
+        M --> N{"Promote?<br/>PR-AUC gain + Brier guardrail"}
+    end
+    build -->|"commit model/"| ship
+    ship -->|"every prediction logged"| watch
+    build <-.-|"new @champion, only if better"| watch
+    linkStyle 13 stroke:#ff4f00,stroke-width:2px
 ```
+
+A person opens and merges the pull request; everything else on the ship lane is automatic. In this project the live traffic is `scripts/replay.py` sending Aug to Dec 2011 through the API. The orange dashed arrow is the retraining loop: a challenger replaces the champion only if it ranks customers better with confidence and its calibration does not get worse (section 5).
 
 ## Quickstart
 
