@@ -9,17 +9,35 @@ Predict which customers of a UK online retailer will **stop buying in the next 9
 The data is [UCI Online Retail II](https://archive.ics.uci.edu/dataset/502/online+retail+ii): about 780k cleaned transactions from 5,878 customers, Dec 2009 to Dec 2011.
 
 ```mermaid
-flowchart LR
-    A["raw xlsx<br/>sha256 logged"] --> B["features.py<br/>point-in-time"]
-    B --> C["train.py<br/>MLflow runs"]
-    C --> D[("Registry<br/>churn-model@champion")]
-    D -->|export| E["FastAPI in Docker"]
-    F["replay.py<br/>Aug–Dec 2011"] --> E
-    E --> G[("predictions.db")]
-    G --> H["drift.py<br/>PSI + delayed labels"]
-    H -->|"RETRAIN signal"| I["retrain.py<br/>champion vs challenger"]
-    I -->|"promote only if better"| D
+flowchart TB
+    subgraph build["Build (on a laptop)"]
+        direction LR
+        A["Raw data<br/>UCI Online Retail II"] --> B["Features<br/>180-day window, no leakage"]
+        B --> C["Train<br/>17 runs in MLflow"]
+        C --> D[("Registry<br/>@champion")]
+        D --> E["Export<br/>model/ committed"]
+    end
+    subgraph ship["Ship (GitHub to Render)"]
+        direction LR
+        F["Pull request"] --> G["CI<br/>tests + container smoke test"]
+        G --> H["Merge to main"]
+        H --> I["Render build<br/>Docker image"]
+        I --> J["Live API<br/>Console, /predict, /docs"]
+    end
+    subgraph watch["Watch and improve"]
+        direction LR
+        K[("Prediction log")] --> L["Drift check<br/>PSI + delayed labels"]
+        L -->|"RETRAIN signal"| M["Challenger<br/>retrained on newer data"]
+        M --> N{"Promote?<br/>PR-AUC gain + Brier guardrail"}
+    end
+    E -->|commit| F
+    J -->|logs| K
+    N -.->|"new @champion, only if better"| D
+    R(["replay.py<br/>Aug to Dec 2011 as live traffic"]) --> J
+    linkStyle 13 stroke:#ff4f00,stroke-width:2px
 ```
+
+A person opens and merges the pull request; everything else on the build and ship lanes is automatic. The orange dashed arrow is the retraining loop: a challenger replaces the champion only if it ranks customers better with confidence and its calibration does not get worse (section 5).
 
 ## Quickstart
 
