@@ -32,7 +32,7 @@ flowchart TB
     end
     build -->|"commit model/"| ship
     ship -->|"every prediction logged"| watch
-    watch -.->|"new @champion, only if better"| build
+    build <-.-|"new @champion, only if better"| watch
     linkStyle 13 stroke:#ff4f00,stroke-width:2px
 ```
 
